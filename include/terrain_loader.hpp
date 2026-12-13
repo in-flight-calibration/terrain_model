@@ -75,6 +75,11 @@ public:
         return true;
     }
 
+    bool hasTerrainGrid() const
+    {
+        return _grid.has_value();
+    }
+
     const ifc_tools::TerrainGrid& getTerrainGrid() const
     {
         return _grid.value();

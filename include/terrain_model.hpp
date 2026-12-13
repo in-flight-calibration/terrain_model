@@ -58,10 +58,15 @@ private:
             return;
         }
 
-        if ((telemetry.image_timestamp.sec == 0 && telemetry.image_timestamp.nanosec == 0)
-            || !std::isfinite(telemetry.position[0]) || !std::isfinite(telemetry.position[1]) || !std::isfinite(telemetry.position[2])
+        if (telemetry.image_timestamp.sec == 0 && telemetry.image_timestamp.nanosec == 0)
+        {
+            return;
+        }
+
+        if (!std::isfinite(telemetry.position[0]) || !std::isfinite(telemetry.position[1]) || !std::isfinite(telemetry.position[2])
             || !std::isfinite(telemetry.ref_lat) || !std::isfinite(telemetry.ref_lon) || !std::isfinite(telemetry.ref_alt))
         {
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "no terrain: local position or origin not finite");
             return;
         }
 
@@ -72,6 +77,12 @@ private:
 
             if (!_terrain_loader.update(origin, telemetry.position[0], telemetry.position[1]))
             {
+                if (!_terrain_loader.hasTerrainGrid())
+                {
+                    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "no terrain: no DTM tiles (x: %.0f, y: %.0f, lat: %.6f, lon: %.6f)",
+                        telemetry.position[0], telemetry.position[1], telemetry.ref_lat, telemetry.ref_lon);
+                }
+
                 return;
             }
 
@@ -84,9 +95,9 @@ private:
                 RCLCPP_INFO(get_logger(), "terrain x %.0f:%.0f:%.0f y %.0f:%.0f:%.0f published in %lld ms", grid.x().start(), grid.x().step(), grid.x().stop(), grid.y().start(), grid.y().step(), grid.y().stop(), static_cast<long long>(elapsed.count()));
             }
         }
-        catch (const std::invalid_argument&)
+        catch (const std::invalid_argument& error)
         {
-            return;
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "no terrain: %s", error.what());
         }
     }
 
