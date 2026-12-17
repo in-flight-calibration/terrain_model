@@ -51,6 +51,7 @@ private:
     void update(const ifc_msgs::msg::StreamTelemetry& message)
     {
         const ifc_msgs::msg::AutopilotTelemetry& telemetry = message.autopilot_telemetry;
+        const ifc_msgs::msg::AutopilotLocalPosition& lp = telemetry.local_position;
 
         if (message.stream_info.reset)
         {
@@ -63,8 +64,8 @@ private:
             return;
         }
 
-        if (!std::isfinite(telemetry.position[0]) || !std::isfinite(telemetry.position[1]) || !std::isfinite(telemetry.position[2])
-            || !std::isfinite(telemetry.ref_lat) || !std::isfinite(telemetry.ref_lon) || !std::isfinite(telemetry.ref_alt))
+        if (!std::isfinite(lp.position[0]) || !std::isfinite(lp.position[1]) || !std::isfinite(lp.position[2])
+            || !std::isfinite(lp.ref_lat) || !std::isfinite(lp.ref_lon) || !std::isfinite(lp.ref_alt))
         {
             RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "no terrain: local position or origin not finite");
             return;
@@ -73,14 +74,14 @@ private:
         try
         {
             const auto start = std::chrono::steady_clock::now();
-            const ifc_tools::TerrainOrigin origin(telemetry.ref_lat, telemetry.ref_lon, telemetry.ref_alt);
+            const ifc_tools::TerrainOrigin origin(lp.ref_lat, lp.ref_lon, lp.ref_alt);
 
-            if (!_terrain_loader.update(origin, telemetry.position[0], telemetry.position[1]))
+            if (!_terrain_loader.update(origin, lp.position[0], lp.position[1]))
             {
                 if (!_terrain_loader.hasTerrainGrid())
                 {
                     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "no terrain: no DTM tiles (x: %.0f, y: %.0f, lat: %.6f, lon: %.6f)",
-                        telemetry.position[0], telemetry.position[1], telemetry.ref_lat, telemetry.ref_lon);
+                        lp.position[0], lp.position[1], lp.ref_lat, lp.ref_lon);
                 }
 
                 return;
