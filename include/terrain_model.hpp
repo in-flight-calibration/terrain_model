@@ -2,6 +2,7 @@
 
 #include <terrain_loader.hpp>
 
+#include <ifc_tools/common/performance_monitor.hpp>
 #include <ifc_tools/processing/terrain_grid.hpp>
 
 #include <ifc_msgs/msg/stream_telemetry.hpp>
@@ -10,8 +11,10 @@
 
 #include <chrono>
 #include <cmath>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace terrain_model
 {
@@ -26,7 +29,8 @@ public:
                   static_cast<int>(declare_parameter<int>("terrain_model.resolution_m", 10)),
                   static_cast<int>(declare_parameter<int>("terrain_model.half_size_m", 5000)),
                   static_cast<int>(declare_parameter<int>("terrain_model.hysteresis_m", 100)),
-                  declare_parameter<std::string>("terrain_model.dtm_directory", "src/terrain_model/dtm")})
+                  declare_parameter<std::string>("terrain_model.dtm_directory", "src/terrain_model/dtm")}),
+          _performance_monitor(std::make_shared<ifc_tools::PerformanceMonitor>("terrain_model"))
     {
         _debug = declare_parameter<bool>("terrain_model.debug", false);
 
@@ -38,10 +42,23 @@ public:
             declare_parameter<std::string>("stream_telemetry.topic", "/stream_telemetry/stream_telemetry"),
             rclcpp::QoS(1),
             [this](const ifc_msgs::msg::StreamTelemetry& message) { update(message); });
+
+        const std::string performance_topic = declare_parameter<std::string>("terrain_model.performance_topic", "/terrain_model/performance");
+
+        if (!performance_topic.empty())
+        {
+            _performance_monitor->setTopic(performance_topic);
+        }
+    }
+
+    std::vector<rclcpp::Node::SharedPtr> children() const
+    {
+        return {_performance_monitor};
     }
 
 private:
     TerrainLoader _terrain_loader;
+    std::shared_ptr<ifc_tools::PerformanceMonitor> _performance_monitor;
 
     bool _debug = false;
 
@@ -75,8 +92,11 @@ private:
         {
             const auto start = std::chrono::steady_clock::now();
             const ifc_tools::TerrainOrigin origin(lp.ref_lat, lp.ref_lon, lp.ref_alt);
+            _performance_monitor->start();
+            const bool updated = _terrain_loader.update(origin, lp.position[0], lp.position[1]);
+            _performance_monitor->stop();
 
-            if (!_terrain_loader.update(origin, lp.position[0], lp.position[1]))
+            if (!updated)
             {
                 if (!_terrain_loader.hasTerrainGrid())
                 {
